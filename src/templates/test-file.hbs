@@ -1,0 +1,16 @@
+import { test, expect } from '@playwright/test';
+
+test.describe('{{featureName}}', () => {
+  {{#if background}}
+  test.beforeEach(async ({ page }) => {
+{{{background}}}
+  });
+  {{/if}}
+
+  {{#each scenarios}}
+  test('{{name}}', async ({ page }) => {
+{{{implementation}}}
+  });
+
+  {{/each}}
+});
