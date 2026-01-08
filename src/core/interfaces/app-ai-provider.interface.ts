@@ -50,4 +50,18 @@ export interface IAppAIProvider extends IAIProvider {
    * @returns Promise<string> - 生成された型定義コード
    */
   generateTypeDefinitions(features: ParsedFeature[]): Promise<string>;
+
+  /**
+   * フィーチャーから主要なエンティティ名を抽出する
+   * @param features - Gherkinフィーチャー配列
+   * @returns Promise<string> - エンティティ名（例: "Todo", "User", "Product"）
+   */
+  extractEntityName(features: ParsedFeature[]): Promise<string>;
+
+  /**
+   * フィーチャーを分析して必要なコンポーネント仕様を抽出する
+   * @param features - Gherkinフィーチャー配列
+   * @returns Promise<ComponentSpec[]> - 必要なコンポーネント仕様の配列
+   */
+  analyzeComponents(features: ParsedFeature[]): Promise<ComponentSpec[]>;
 }

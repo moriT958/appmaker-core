@@ -1,5 +1,9 @@
 import { ParsedFeature, Step } from "../types.js";
-import { ComponentSpec, PageSpec } from "../core/interfaces/app-ai-provider.interface.js";
+import {
+  ComponentSpec,
+  PageSpec,
+  IAppAIProvider,
+} from "../core/interfaces/app-ai-provider.interface.js";
 import { AppStructure } from "./types.js";
 import { logInfo } from "../utils.js";
 
@@ -7,16 +11,31 @@ import { logInfo } from "../utils.js";
  * Gherkinフィーチャーを解析してアプリケーション構造を抽出
  */
 export class GherkinAnalyzer {
-  constructor(private features: ParsedFeature[]) {}
+  private entityName: string = "Item"; // デフォルト
+
+  constructor(
+    private features: ParsedFeature[],
+    private aiProvider?: IAppAIProvider
+  ) {}
 
   /**
    * フィーチャーを解析してAppStructureを返す
    */
-  analyze(): AppStructure {
+  async analyze(): Promise<AppStructure> {
     logInfo("Analyzing Gherkin features...");
 
+    let components: ComponentSpec[] = [];
+
+    // AIプロバイダーがあれば、エンティティ名とコンポーネント構造を抽出
+    if (this.aiProvider) {
+      this.entityName = await this.aiProvider.extractEntityName(this.features);
+      components = await this.aiProvider.analyzeComponents(this.features);
+    } else {
+      // AIプロバイダーがない場合はパターンマッチングにフォールバック
+      components = this.extractComponents();
+    }
+
     const appName = this.extractAppName();
-    const components = this.extractComponents();
     const pages = this.extractPages();
 
     logInfo(`Found ${components.length} components and ${pages.length} pages`);
@@ -34,7 +53,10 @@ export class GherkinAnalyzer {
    */
   private extractAppName(): string {
     if (this.features.length > 0) {
-      // 最初のフィーチャー名から推論
+      // すべてのフィーチャー名から共通のキーワードを抽出
+      const allNames = this.features.map((f) => f.name.toLowerCase());
+
+      // 最初のフィーチャー名から基本名を取得（フォールバック）
       const featureName = this.features[0].name;
       // "タスク管理" -> "task-management"
       return featureName
@@ -118,16 +140,8 @@ export class GherkinAnalyzer {
    * コンポーネント名を推論
    */
   private inferComponentName(steps: Step[], suffix: string): string {
-    // フィーチャー名から推論
-    if (this.features.length > 0) {
-      const featureName = this.features[0].name;
-      // "タスク管理" や "Task Management" から "Task" を抽出
-      const baseName = featureName.split(/\s+/)[0];
-      // キャメルケースに変換
-      const camelBase = this.toCamelCase(baseName);
-      return `${camelBase}${suffix}`;
-    }
-    return `App${suffix}`;
+    // AIから抽出されたエンティティ名を使用
+    return `${this.entityName}${suffix}`;
   }
 
   /**
@@ -145,21 +159,26 @@ export class GherkinAnalyzer {
   private extractPages(): PageSpec[] {
     const pages: PageSpec[] = [];
 
-    // メインページ（最初のフィーチャーから）
-    if (this.features.length > 0) {
-      const mainFeature = this.features[0];
+    // すべてのフィーチャーのすべてのシナリオを統合
+    const allScenarios: Array<{ name: string; steps: string[] }> = [];
+
+    for (const feature of this.features) {
+      for (const scenario of feature.scenarios) {
+        allScenarios.push({
+          name: `${feature.name} - ${scenario.name}`,
+          steps: scenario.steps.map((s) => `${s.keyword} ${s.text}`),
+        });
+      }
+    }
+
+    // メインページに全機能を統合
+    if (allScenarios.length > 0) {
       pages.push({
         name: "Home",
         route: "/",
-        scenarios: mainFeature.scenarios.map((scenario) => ({
-          name: scenario.name,
-          steps: scenario.steps.map((s) => `${s.keyword} ${s.text}`),
-        })),
+        scenarios: allScenarios,
       });
     }
-
-    // 追加のフィーチャーがあれば、それぞれページを生成
-    // （今回はシンプルに1ページのみ）
 
     return pages;
   }

@@ -73,12 +73,14 @@ export async function generateAppCommand(
     });
 
     // 6. アプリケーションを生成
-    spinner.start("Generating Next.js application...");
-    logInfo(""); // 改行
+    spinner.stop();
+    logInfo(chalk.bold("\n🚀 Starting AI code generation...\n"));
+    logInfo("This may take a few minutes. Each component is generated individually.\n");
 
     const result = await generator.generate(features);
 
-    spinner.succeed(
+    logInfo(chalk.green.bold("\n✓ Code generation complete!"));
+    logInfo(
       `Generated ${result.components} component${result.components > 1 ? "s" : ""} and ${result.pages} page${result.pages > 1 ? "s" : ""}`
     );
 

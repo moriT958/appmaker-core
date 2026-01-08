@@ -168,3 +168,7 @@ test.describe("Add a task", () => {
   });
 });
 ```
+
+```bash
+npx gherkin-to-playwright generate-app features/
+```

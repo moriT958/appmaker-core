@@ -9,7 +9,7 @@ import {
   ComponentSpec,
   PageSpec,
 } from "../interfaces/app-ai-provider.interface.js";
-import { GeneratorError, logInfo } from "../../utils.js";
+import { GeneratorError, logInfo, logError } from "../../utils.js";
 
 export interface BedrockProviderConfig {
   region?: string;
@@ -233,7 +233,7 @@ ${stepsText}
 
 Output the complete TypeScript component code.`;
 
-    logInfo(`Generating component: ${spec.name}`);
+    logInfo(`    Calling Bedrock API for ${spec.name}...`);
     const code = await this.invokeModel(systemPrompt, userPrompt);
     return this.extractCode(code);
   }
@@ -270,7 +270,7 @@ ${scenariosText}
 
 Output the complete TypeScript page component code.`;
 
-    logInfo(`Generating page: ${spec.name} (${spec.route})`);
+    logInfo(`    Calling Bedrock API for page...`);
     const code = await this.invokeModel(systemPrompt, userPrompt);
     return this.extractCode(code);
   }
@@ -281,6 +281,8 @@ Output the complete TypeScript page component code.`;
   async generateTypeDefinitions(
     features: ParsedFeature[]
   ): Promise<string> {
+    logInfo("    Calling Bedrock API for type definitions...");
+
     const systemPrompt = `You are an expert TypeScript developer. Generate TypeScript type definitions based on Gherkin feature files.
 
 Requirements:
@@ -309,8 +311,106 @@ ${featuresText}
 
 Generate TypeScript interfaces for the data entities mentioned in these features.`;
 
-    logInfo("Generating type definitions");
     const code = await this.invokeModel(systemPrompt, userPrompt);
     return this.extractCode(code);
+  }
+
+  /**
+   * フィーチャーから主要なエンティティ名を抽出
+   */
+  async extractEntityName(features: ParsedFeature[]): Promise<string> {
+    logInfo("    Extracting entity name from features...");
+
+    const systemPrompt = `You are an expert at analyzing software requirements. Extract the main domain entity name from Gherkin feature files.
+
+Requirements:
+- Return ONLY a single word in PascalCase (e.g., "Todo", "User", "Product", "Article")
+- The entity should be the main subject of the application
+- Do not include any explanations or additional text
+- Output format: just the entity name, nothing else`;
+
+    const featuresText = features
+      .map((f) => {
+        const scenarios = f.scenarios
+          .map((s) => {
+            const steps = s.steps.map((st) => `    ${st.keyword} ${st.text}`).join("\n");
+            return `  Scenario: ${s.name}\n${steps}`;
+          })
+          .join("\n\n");
+        return `Feature: ${f.name}\n${scenarios}`;
+      })
+      .join("\n\n");
+
+    const userPrompt = `Extract the main domain entity name from these Gherkin features:
+
+${featuresText}
+
+What is the main entity? Output only the entity name in PascalCase (e.g., "Todo", "User", "Product"):`;
+
+    const result = await this.invokeModel(systemPrompt, userPrompt, 100);
+    const entityName = result.trim().replace(/[^a-zA-Z]/g, ""); // 英数字のみ
+
+    logInfo(`    Extracted entity name: ${entityName}`);
+    return entityName || "Item"; // フォールバック
+  }
+
+  /**
+   * フィーチャーを分析して必要なコンポーネント仕様を抽出
+   */
+  async analyzeComponents(features: ParsedFeature[]): Promise<ComponentSpec[]> {
+    logInfo("    Analyzing features to extract component specifications...");
+
+    const systemPrompt = `You are an expert React architect. Analyze Gherkin feature files and identify the React components needed to build the application.
+
+Requirements:
+- Identify all necessary UI components based on the features
+- Each component should have a clear, single responsibility
+- Component names should be in PascalCase (e.g., "TodoForm", "UserList", "ProductCard")
+- Return ONLY a valid JSON array of component specifications
+- Do not include any explanations or markdown formatting
+- Output format: JSON array only
+
+Each component specification should have this structure:
+{
+  "name": "ComponentName",
+  "purpose": "Brief description of what this component does",
+  "gherkinSteps": ["array", "of", "related", "gherkin", "steps"],
+  "suggestedProps": ["prop1", "prop2"]
+}`;
+
+    const featuresText = features
+      .map((f) => {
+        const scenarios = f.scenarios
+          .map((s) => {
+            const steps = s.steps.map((st) => `    ${st.keyword} ${st.text}`).join("\n");
+            return `  Scenario: ${s.name}\n${steps}`;
+          })
+          .join("\n\n");
+        return `Feature: ${f.name}\n${scenarios}`;
+      })
+      .join("\n\n");
+
+    const userPrompt = `Analyze these Gherkin features and identify all necessary React components:
+
+${featuresText}
+
+Output a JSON array of component specifications. Each component should represent a distinct UI element or functionality. Consider forms, lists, items, filters, cards, modals, etc.`;
+
+    const result = await this.invokeModel(systemPrompt, userPrompt, 2000);
+
+    try {
+      // JSONブロックから抽出を試みる
+      const jsonMatch = result.match(/```(?:json)?\s*(\[[\s\S]*?\])\s*```/);
+      const jsonText = jsonMatch ? jsonMatch[1] : result.trim();
+
+      const components = JSON.parse(jsonText) as ComponentSpec[];
+      logInfo(`    Found ${components.length} components: ${components.map(c => c.name).join(", ")}`);
+      return components;
+    } catch (error) {
+      logError(`    Failed to parse component specifications: ${error instanceof Error ? error.message : "Unknown error"}`);
+      logError(`    Raw response: ${result}`);
+      // フォールバック: 空配列を返す
+      return [];
+    }
   }
 }

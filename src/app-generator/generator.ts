@@ -42,8 +42,8 @@ export class AppGenerator {
 
       // 2. フィーチャーを解析
       logInfo("Analyzing Gherkin features...");
-      const analyzer = new GherkinAnalyzer(features);
-      const appStructure = analyzer.analyze();
+      const analyzer = new GherkinAnalyzer(features, this.aiProvider);
+      const appStructure = await analyzer.analyze();
 
       // アプリ名が指定されていない場合は解析結果から使用
       if (!this.appName) {
@@ -51,15 +51,18 @@ export class AppGenerator {
       }
 
       // 3. 型定義を生成
-      logInfo("Generating type definitions...");
+      logInfo("\n📝 Generating type definitions...");
       const typeDefinitions = await this.aiProvider.generateTypeDefinitions(
         features
       );
+      logInfo("  ✓ Type definitions generated");
 
       // 4. コンポーネントを生成
-      logInfo(`Generating ${appStructure.components.length} components...`);
+      logInfo(`\n🔨 Generating ${appStructure.components.length} components...`);
       const componentFiles: GeneratedFile[] = [];
+      let componentIndex = 1;
       for (const componentSpec of appStructure.components) {
+        logInfo(`  [${componentIndex}/${appStructure.components.length}] Generating ${componentSpec.name}...`);
         const componentCode = await this.aiProvider.generateComponent(
           componentSpec,
           { appName: this.appName }
@@ -68,12 +71,15 @@ export class AppGenerator {
           path: `app/components/${componentSpec.name}.tsx`,
           content: componentCode,
         });
+        logInfo(`  ✓ ${componentSpec.name} completed`);
+        componentIndex++;
       }
 
       // 5. メインページを生成
-      logInfo("Generating main page...");
+      logInfo("\n📄 Generating main page...");
       const pageFiles: GeneratedFile[] = [];
       for (const pageSpec of appStructure.pages) {
+        logInfo(`  Generating page: ${pageSpec.name} (${pageSpec.route})`);
         const pageCode = await this.aiProvider.generatePage(pageSpec, {
           appName: this.appName,
         });
@@ -81,10 +87,11 @@ export class AppGenerator {
           path: "app/page.tsx",
           content: pageCode,
         });
+        logInfo(`  ✓ Page generated`);
       }
 
       // 6. すべてのファイルを書き込み
-      logInfo("Writing files...");
+      logInfo("\n💾 Writing files to disk...");
       const writer = new AppFileWriter(this.outputDir);
       const allFiles = [
         { path: "lib/types.ts", content: typeDefinitions },
@@ -94,7 +101,7 @@ export class AppGenerator {
 
       await writer.writeFiles(allFiles);
 
-      logInfo(`✓ Successfully generated ${allFiles.length} files`);
+      logInfo(`\n✓ Successfully generated ${allFiles.length} files`);
 
       return {
         outputDir: this.outputDir,
@@ -117,6 +124,7 @@ export class AppGenerator {
   private async runCreateNextApp(): Promise<void> {
     return new Promise((resolve, reject) => {
       const args = [
+        "--yes", // インストールプロンプトをスキップ
         "create-next-app@latest",
         this.outputDir,
         "--typescript",
@@ -125,16 +133,22 @@ export class AppGenerator {
         "--no-git",
         "--import-alias",
         "@/*",
+        "--eslint", // ESLintを有効化
       ];
 
       logInfo(`Running: npx ${args.join(" ")}`);
 
       const child = spawn("npx", args, {
         stdio: "inherit",
-        shell: true,
+        env: {
+          ...process.env,
+          // 環境変数で非インタラクティブモードを強制
+          CI: "true",
+        },
       });
 
       child.on("error", (error) => {
+        logError(`create-next-app process error: ${error.message}`);
         reject(
           new GeneratorError(`Failed to run create-next-app: ${error.message}`)
         );
@@ -145,11 +159,9 @@ export class AppGenerator {
           logInfo("✓ create-next-app completed successfully");
           resolve();
         } else {
-          reject(
-            new GeneratorError(
-              `create-next-app exited with code ${code}`
-            )
-          );
+          const errorMsg = `create-next-app exited with code ${code}. This usually means:\n  - The output directory already exists (delete it first)\n  - Network issues preventing package download\n  - npm/node version incompatibility`;
+          logError(errorMsg);
+          reject(new GeneratorError(errorMsg));
         }
       });
     });
