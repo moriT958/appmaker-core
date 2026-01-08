@@ -1,5 +1,10 @@
+import { config } from 'dotenv';
 import { Command } from 'commander';
 import { generateCommand } from './generate.js';
+import { generateAppCommand } from './generate-app.js';
+
+// Load .env file
+config();
 
 const program = new Command();
 
@@ -18,4 +23,16 @@ program
   .option('-p, --provider <type>', 'AI provider to use (openai | mock)', 'openai')
   .action(generateCommand);
 
-program.parse();
+program
+  .command('generate-app')
+  .description('Generate Next.js application from Gherkin features')
+  .argument('<input>', 'Path to .feature file or directory')
+  .option('-o, --output <dir>', 'Output directory', './generated')
+  .option('-b, --base-url <url>', 'Base URL for the application')
+  .option('--bedrock-region <region>', 'AWS region', 'us-east-1')
+  .option('--bedrock-model <model>', 'Bedrock model ID')
+  .option('--aws-profile <profile>', 'AWS profile name')
+  .option('--app-name <name>', 'Application name (default: extracted from feature)')
+  .action(generateAppCommand);
+
+program.parse(process.argv);
