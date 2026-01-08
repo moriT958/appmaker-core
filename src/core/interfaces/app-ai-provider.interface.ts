@@ -64,4 +64,11 @@ export interface IAppAIProvider extends IAIProvider {
    * @returns Promise<ComponentSpec[]> - 必要なコンポーネント仕様の配列
    */
   analyzeComponents(features: ParsedFeature[]): Promise<ComponentSpec[]>;
+
+  /**
+   * フィーチャーを分析して必要なページ構造を抽出する
+   * @param features - Gherkinフィーチャー配列
+   * @returns Promise<PageSpec[]> - 必要なページ仕様の配列（動的ルートを含む）
+   */
+  analyzePages(features: ParsedFeature[]): Promise<PageSpec[]>;
 }

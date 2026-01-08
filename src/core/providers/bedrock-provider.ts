@@ -242,16 +242,32 @@ Output the complete TypeScript component code.`;
    * Next.jsページを生成
    */
   async generatePage(spec: PageSpec, context: any): Promise<string> {
+    // 動的ルートかどうかを判定
+    const isDynamicRoute = /\[[\w]+\]/.test(spec.route);
+    const dynamicParams = isDynamicRoute
+      ? spec.route.match(/\[([\w]+)\]/g)?.map(p => p.slice(1, -1)) || []
+      : [];
+
     const systemPrompt = `You are an expert Next.js developer. Generate a Next.js App Router page component based on the given scenarios.
 
 Requirements:
-- Use Next.js 13+ App Router conventions
+- Use Next.js 15+ App Router conventions
 - TypeScript with proper types
 - Use 'use client' if client-side features are needed
 - Tailwind CSS for styling
 - Follow Next.js best practices
 - Output ONLY the complete page component code
-- Do not include any explanations`;
+- Do not include any explanations${isDynamicRoute ? `
+- This is a DYNAMIC ROUTE page
+- IMPORTANT: In Next.js 15, params is a Promise that must be awaited
+- Make the page component an async function
+- Define proper types for params: { params: Promise<{ ${dynamicParams.map(p => `${p}: string`).join(', ')} }> }
+- Await params before accessing: const { ${dynamicParams[0] || 'id'} } = await params
+- Example:
+  export default async function Page({ params }: { params: Promise<{ ${dynamicParams[0] || 'id'}: string }> }) {
+    const { ${dynamicParams[0] || 'id'} } = await params;
+    // use ${dynamicParams[0] || 'id'} here
+  }` : ''}`;
 
     const scenariosText = spec.scenarios
       .map(
@@ -263,7 +279,7 @@ Requirements:
     const userPrompt = `Generate a Next.js page component for:
 
 Page name: ${spec.name}
-Route: ${spec.route}
+Route: ${spec.route}${isDynamicRoute ? ` (Dynamic route - await params to extract ${dynamicParams.join(', ')})` : ''}
 
 Scenarios:
 ${scenariosText}
@@ -408,6 +424,76 @@ Output a JSON array of component specifications. Each component should represent
       return components;
     } catch (error) {
       logError(`    Failed to parse component specifications: ${error instanceof Error ? error.message : "Unknown error"}`);
+      logError(`    Raw response: ${result}`);
+      // フォールバック: 空配列を返す
+      return [];
+    }
+  }
+
+  /**
+   * フィーチャーを分析して必要なページ構造を抽出
+   */
+  async analyzePages(features: ParsedFeature[]): Promise<PageSpec[]> {
+    logInfo("    Analyzing features to extract page structure...");
+
+    const systemPrompt = `You are an expert Next.js architect. Analyze Gherkin feature files and identify the page structure needed for the application.
+
+Requirements:
+- Identify all necessary pages and routes based on the features
+- Support both static routes (e.g., "/") and dynamic routes (e.g., "/blog/[id]", "/users/[userId]")
+- Use Next.js 13+ App Router conventions for dynamic routes with square brackets
+- Return ONLY a valid JSON array of page specifications
+- Do not include any explanations or markdown formatting
+- Output format: JSON array only
+
+Each page specification should have this structure:
+{
+  "name": "PageName",
+  "route": "/path or /path/[param]",
+  "scenarios": [
+    {
+      "name": "Scenario name",
+      "steps": ["Given ...", "When ...", "Then ..."]
+    }
+  ]
+}
+
+Examples:
+- Home page: { "name": "Home", "route": "/", "scenarios": [...] }
+- Blog list: { "name": "BlogList", "route": "/blog", "scenarios": [...] }
+- Blog detail: { "name": "BlogDetail", "route": "/blog/[id]", "scenarios": [...] }
+- User profile: { "name": "UserProfile", "route": "/users/[userId]", "scenarios": [...] }`;
+
+    const featuresText = features
+      .map((f) => {
+        const scenarios = f.scenarios
+          .map((s) => {
+            const steps = s.steps.map((st) => `    ${st.keyword} ${st.text}`).join("\n");
+            return `  Scenario: ${s.name}\n${steps}`;
+          })
+          .join("\n\n");
+        return `Feature: ${f.name}\n${scenarios}`;
+      })
+      .join("\n\n");
+
+    const userPrompt = `Analyze these Gherkin features and identify all necessary pages with their routes:
+
+${featuresText}
+
+Output a JSON array of page specifications. Identify which scenarios require detail/show pages (use dynamic routes like /resource/[id]) vs. list/index pages (use static routes like / or /resource). Consider scenarios that mention "詳細ページ", "detail", "show", "open specific item" as indicators for dynamic routes.`;
+
+    const result = await this.invokeModel(systemPrompt, userPrompt, 2000);
+
+    try {
+      // JSONブロックから抽出を試みる
+      const jsonMatch = result.match(/```(?:json)?\s*(\[[\s\S]*?\])\s*```/);
+      const jsonText = jsonMatch ? jsonMatch[1] : result.trim();
+
+      const pages = JSON.parse(jsonText) as PageSpec[];
+      logInfo(`    Found ${pages.length} pages: ${pages.map(p => `${p.name} (${p.route})`).join(", ")}`);
+      return pages;
+    } catch (error) {
+      logError(`    Failed to parse page specifications: ${error instanceof Error ? error.message : "Unknown error"}`);
       logError(`    Raw response: ${result}`);
       // フォールバック: 空配列を返す
       return [];

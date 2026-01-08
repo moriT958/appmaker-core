@@ -15,7 +15,7 @@ export class GherkinAnalyzer {
 
   constructor(
     private features: ParsedFeature[],
-    private aiProvider?: IAppAIProvider
+    private aiProvider?: IAppAIProvider,
   ) {}
 
   /**
@@ -25,18 +25,20 @@ export class GherkinAnalyzer {
     logInfo("Analyzing Gherkin features...");
 
     let components: ComponentSpec[] = [];
+    let pages: PageSpec[] = [];
 
-    // AIプロバイダーがあれば、エンティティ名とコンポーネント構造を抽出
+    // AIプロバイダーがあれば、エンティティ名、コンポーネント、ページ構造を抽出
     if (this.aiProvider) {
       this.entityName = await this.aiProvider.extractEntityName(this.features);
       components = await this.aiProvider.analyzeComponents(this.features);
+      pages = await this.aiProvider.analyzePages(this.features);
     } else {
       // AIプロバイダーがない場合はパターンマッチングにフォールバック
       components = this.extractComponents();
+      pages = this.extractPages();
     }
 
     const appName = this.extractAppName();
-    const pages = this.extractPages();
 
     logInfo(`Found ${components.length} components and ${pages.length} pages`);
 
@@ -83,7 +85,7 @@ export class GherkinAnalyzer {
 
     // フォームコンポーネント検出
     const formSteps = allSteps.filter((step) =>
-      /入力|押す|submit|click|enter|add|create/i.test(step.text)
+      /入力|押す|submit|click|enter|add|create/i.test(step.text),
     );
     if (formSteps.length > 0) {
       components.push({
@@ -96,7 +98,7 @@ export class GherkinAnalyzer {
 
     // リストコンポーネント検出
     const listSteps = allSteps.filter((step) =>
-      /一覧|list|表示|display|show/i.test(step.text)
+      /一覧|list|表示|display|show/i.test(step.text),
     );
     if (listSteps.length > 0) {
       components.push({
@@ -109,7 +111,7 @@ export class GherkinAnalyzer {
 
     // アイテムコンポーネント検出
     const itemSteps = allSteps.filter((step) =>
-      /チェック|edit|delete|remove|complete|check/i.test(step.text)
+      /チェック|edit|delete|remove|complete|check/i.test(step.text),
     );
     if (itemSteps.length > 0) {
       components.push({
@@ -122,7 +124,7 @@ export class GherkinAnalyzer {
 
     // フィルターコンポーネント検出
     const filterSteps = allSteps.filter((step) =>
-      /絞り込み|filter|search|検索/i.test(step.text)
+      /絞り込み|filter|search|検索/i.test(step.text),
     );
     if (filterSteps.length > 0) {
       components.push({

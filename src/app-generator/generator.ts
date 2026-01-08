@@ -75,19 +75,20 @@ export class AppGenerator {
         componentIndex++;
       }
 
-      // 5. メインページを生成
-      logInfo("\n📄 Generating main page...");
+      // 5. ページを生成
+      logInfo("\n📄 Generating pages...");
       const pageFiles: GeneratedFile[] = [];
       for (const pageSpec of appStructure.pages) {
         logInfo(`  Generating page: ${pageSpec.name} (${pageSpec.route})`);
         const pageCode = await this.aiProvider.generatePage(pageSpec, {
           appName: this.appName,
         });
+        const pagePath = this.routeToFilePath(pageSpec.route);
         pageFiles.push({
-          path: "app/page.tsx",
+          path: pagePath,
           content: pageCode,
         });
-        logInfo(`  ✓ Page generated`);
+        logInfo(`  ✓ Page generated at ${pagePath}`);
       }
 
       // 6. すべてのファイルを書き込み
@@ -116,6 +117,23 @@ export class AppGenerator {
       }
       throw new GeneratorError("Failed to generate app: Unknown error");
     }
+  }
+
+  /**
+   * Next.jsのルートをファイルパスに変換
+   * 例: "/" → "app/page.tsx"
+   *     "/blog" → "app/blog/page.tsx"
+   *     "/blog/[id]" → "app/blog/[id]/page.tsx"
+   */
+  private routeToFilePath(route: string): string {
+    // ルートが "/" の場合
+    if (route === "/") {
+      return "app/page.tsx";
+    }
+
+    // 先頭の "/" を削除して、パスを構築
+    const cleanRoute = route.startsWith("/") ? route.slice(1) : route;
+    return `app/${cleanRoute}/page.tsx`;
   }
 
   /**
