@@ -10,9 +10,17 @@ import {
   PageSpec,
   CodeFixRequest,
 } from "../interfaces/app-ai-provider.interface.js";
+import { IE2EAIProvider } from "../interfaces/e2e-ai-provider.interface.js";
 import { APIRouteSpec, TypeDefinition } from "../../app-generator/types.js";
+import { SelectorHint, E2EGenerationContext } from "../../e2e-generator/types.js";
 import { GeneratorError, logInfo, logError } from "../../utils.js";
 import { PromptBuilder } from "../../app-generator/prompts/index.js";
+import {
+  E2E_SYSTEM_PROMPT,
+  SELECTOR_EXTRACTION_PROMPT,
+  buildE2ETestPrompt,
+  buildSelectorExtractionPrompt,
+} from "../../e2e-generator/prompts/index.js";
 
 export interface BedrockProviderConfig {
   region?: string;
@@ -26,9 +34,9 @@ export interface BedrockProviderConfig {
 
 /**
  * AWS Bedrock を使用したAIプロバイダー
- * テスト生成とアプリ生成の両方に対応
+ * テスト生成、アプリ生成、E2E生成に対応
  */
-export class BedrockProvider implements IAppAIProvider {
+export class BedrockProvider implements IAppAIProvider, IE2EAIProvider {
   private client: BedrockRuntimeClient;
   private model: string;
   private maxTokens: number;
@@ -554,5 +562,54 @@ Output the complete fixed code.`;
 
     const code = await this.invokeModel(systemPrompt, userPrompt, 3000);
     return this.extractCode(code);
+  }
+
+  // ==================== IE2EAIProvider 実装 ====================
+
+  /**
+   * フィーチャー全体からE2Eテストファイルを生成
+   */
+  async generateE2ETestFile(
+    feature: ParsedFeature,
+    context: E2EGenerationContext
+  ): Promise<string> {
+    logInfo(`  Generating E2E test for feature: ${feature.name}`);
+
+    const userPrompt = buildE2ETestPrompt(feature, context);
+
+    const code = await this.invokeModel(E2E_SYSTEM_PROMPT, userPrompt, 4000);
+    return this.extractCode(code);
+  }
+
+  /**
+   * シナリオから使用されるセレクタを抽出
+   * (generate-app との連携用)
+   */
+  async extractSelectors(scenarios: Scenario[]): Promise<SelectorHint[]> {
+    logInfo("  Extracting selectors from scenarios...");
+
+    const userPrompt = buildSelectorExtractionPrompt(scenarios);
+
+    const result = await this.invokeModel(
+      SELECTOR_EXTRACTION_PROMPT,
+      userPrompt,
+      2000
+    );
+
+    try {
+      // JSONブロックから抽出を試みる
+      const jsonMatch = result.match(/```(?:json)?\s*(\[[\s\S]*?\])\s*```/);
+      const jsonText = jsonMatch ? jsonMatch[1] : result.trim();
+
+      const selectors = JSON.parse(jsonText) as SelectorHint[];
+      logInfo(`  Found ${selectors.length} selectors`);
+      return selectors;
+    } catch (error) {
+      logError(
+        `  Failed to parse selectors: ${error instanceof Error ? error.message : "Unknown error"}`
+      );
+      logError(`  Raw response: ${result}`);
+      return [];
+    }
   }
 }

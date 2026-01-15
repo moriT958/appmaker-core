@@ -8,11 +8,22 @@ import { DESIGN_GUIDELINES } from './guidelines/design.js';
 import { ACCESSIBILITY_RULES } from './guidelines/accessibility.js';
 import { TYPESCRIPT_RULES } from './guidelines/typescript.js';
 import { NEXTJS_BEST_PRACTICES } from './guidelines/nextjs.js';
-import { ComponentSpec } from '../types.js';
+import { ComponentSpec } from '../../core/interfaces/app-ai-provider.interface.js';
+import { SelectorHint } from '../../e2e-generator/types.js';
 
-export function buildComponentPrompt(spec: ComponentSpec, context: any): string {
+export interface ComponentGenerationContext {
+  appName: string;
+  e2eSelectors?: SelectorHint[];
+}
+
+export function buildComponentPrompt(spec: ComponentSpec, context: ComponentGenerationContext): string {
   const propsHint = spec.suggestedProps
     ? `### 推奨Props\n${spec.suggestedProps.map(p => `- ${p}`).join('\n')}`
+    : '';
+
+  // E2E セレクタヒントを構築
+  const e2eSelectorHint = context.e2eSelectors && context.e2eSelectors.length > 0
+    ? buildE2ESelectorSection(context.e2eSelectors)
     : '';
 
   return `${SYSTEM_PROMPT}
@@ -36,6 +47,7 @@ ${TYPESCRIPT_RULES}
 ${spec.gherkinSteps.map(step => `- ${step}`).join('\n')}
 
 ${propsHint}
+${e2eSelectorHint}
 
 ## 実装の要点
 
@@ -63,5 +75,33 @@ ${propsHint}
 // ここにコンポーネントのコードのみ
 // 説明文は不要
 \`\`\`
+`;
+}
+
+/**
+ * E2E セレクタヒントセクションを構築
+ */
+function buildE2ESelectorSection(selectors: SelectorHint[]): string {
+  const selectorLines = selectors.map(s => {
+    switch (s.type) {
+      case 'role':
+        return `- role="${s.value}" → 適切なセマンティック要素を使用 (${s.purpose})`;
+      case 'label':
+        return `- aria-label="${s.value}" または <label> を関連付け (${s.purpose})`;
+      case 'testid':
+        return `- data-testid="${s.value}" を追加 (${s.purpose})`;
+      case 'text':
+        return `- テキストコンテンツ "${s.value}" を含める (${s.purpose})`;
+      default:
+        return `- ${s.type}="${s.value}" (${s.purpose})`;
+    }
+  });
+
+  return `
+### E2E テスト互換性要件
+以下のセレクタがE2Eテストで使用されています。これらの要素が存在するようにしてください:
+${selectorLines.join('\n')}
+
+**重要**: E2Eテストが正常に動作するよう、上記のセレクタに対応する要素を実装してください。
 `;
 }

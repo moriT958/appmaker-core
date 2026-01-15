@@ -6,6 +6,8 @@ import { parseFeatureFiles } from "../core/parser.js";
 import { AppGenerator } from "../app-generator/generator.js";
 import { BedrockProvider } from "../core/providers/bedrock-provider.js";
 import { BedrockConfig, FeatureFile } from "../types.js";
+import { E2EIntegrationContext } from "../app-generator/types.js";
+import { SelectorManifest } from "../e2e-generator/types.js";
 import { GeneratorError, logInfo, logError } from "../utils.js";
 
 export interface GenerateAppOptions {
@@ -15,6 +17,9 @@ export interface GenerateAppOptions {
   bedrockModel?: string;
   awsProfile?: string;
   appName?: string;
+  // E2E連携オプション
+  useE2eSelectors?: boolean;
+  selectorManifest?: string;
 }
 
 /**
@@ -66,10 +71,30 @@ export async function generateAppCommand(
     const bedrockProvider = new BedrockProvider(bedrockConfig);
     spinner.succeed("AWS Bedrock provider initialized");
 
+    // 4.5. E2E セレクタマニフェストを読み込み（指定されている場合）
+    let e2eContext: E2EIntegrationContext | undefined;
+    if (options.useE2eSelectors && options.selectorManifest) {
+      spinner.start("Loading E2E selector manifest...");
+      try {
+        const manifestContent = await readFile(options.selectorManifest, "utf-8");
+        const manifest = JSON.parse(manifestContent) as SelectorManifest;
+        e2eContext = {
+          selectors: manifest.selectors,
+          manifestPath: options.selectorManifest,
+        };
+        spinner.succeed(`Loaded ${manifest.selectors.length} selectors from E2E manifest`);
+      } catch (error) {
+        spinner.warn(
+          `Failed to load E2E manifest: ${error instanceof Error ? error.message : "Unknown error"}`
+        );
+      }
+    }
+
     // 5. App Generatorを作成
     const generator = new AppGenerator(bedrockProvider, {
       outputDir: options.output || "./generated",
       appName: options.appName,
+      e2eContext,
     });
 
     // 6. アプリケーションを生成

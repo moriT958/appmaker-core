@@ -3,13 +3,14 @@ import { ParsedFeature } from "../types.js";
 import { IAppAIProvider } from "../core/interfaces/app-ai-provider.interface.js";
 import { GherkinAnalyzer } from "./analyzer.js";
 import { AppFileWriter } from "./writer.js";
-import { AppGenerationResult, GeneratedFile } from "./types.js";
+import { AppGenerationResult, GeneratedFile, E2EIntegrationContext } from "./types.js";
 import { GeneratorError, logInfo, logError } from "../utils.js";
 
 export interface AppGeneratorConfig {
   outputDir?: string;
   appName?: string;
   skipCreateNextApp?: boolean; // テスト用
+  e2eContext?: E2EIntegrationContext; // E2E連携コンテキスト
 }
 
 /**
@@ -19,6 +20,7 @@ export class AppGenerator {
   private outputDir: string;
   private appName: string;
   private skipCreateNextApp: boolean;
+  private e2eContext?: E2EIntegrationContext;
 
   constructor(
     private aiProvider: IAppAIProvider,
@@ -27,6 +29,7 @@ export class AppGenerator {
     this.outputDir = config.outputDir || "./generated";
     this.appName = config.appName || "";
     this.skipCreateNextApp = config.skipCreateNextApp || false;
+    this.e2eContext = config.e2eContext;
   }
 
   /**
@@ -59,13 +62,19 @@ export class AppGenerator {
 
       // 4. コンポーネントを生成
       logInfo(`\n🔨 Generating ${appStructure.components.length} components...`);
+      if (this.e2eContext) {
+        logInfo(`  📋 Using ${this.e2eContext.selectors.length} E2E selectors for compatibility`);
+      }
       const componentFiles: GeneratedFile[] = [];
       let componentIndex = 1;
       for (const componentSpec of appStructure.components) {
         logInfo(`  [${componentIndex}/${appStructure.components.length}] Generating ${componentSpec.name}...`);
         const componentCode = await this.aiProvider.generateComponent(
           componentSpec,
-          { appName: this.appName }
+          {
+            appName: this.appName,
+            e2eSelectors: this.e2eContext?.selectors,
+          }
         );
         componentFiles.push({
           path: `app/components/${componentSpec.name}.tsx`,
