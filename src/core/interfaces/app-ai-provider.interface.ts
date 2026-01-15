@@ -1,5 +1,6 @@
 import { IAIProvider } from "./ai-provider.interface.js";
 import { ParsedFeature } from "../../types.js";
+import { APIRouteSpec, TypeDefinition } from "../../app-generator/types.js";
 
 /**
  * コンポーネント仕様
@@ -71,4 +72,46 @@ export interface IAppAIProvider extends IAIProvider {
    * @returns Promise<PageSpec[]> - 必要なページ仕様の配列（動的ルートを含む）
    */
   analyzePages(features: ParsedFeature[]): Promise<PageSpec[]>;
+
+  /**
+   * フィーチャーを分析して必要な API Routes を抽出する
+   * @param features - Gherkinフィーチャー配列
+   * @returns Promise<APIRouteSpec[]> - 必要な API エンドポイント仕様の配列
+   */
+  analyzeAPIRoutes(features: ParsedFeature[]): Promise<APIRouteSpec[]>;
+
+  /**
+   * API Route handler コードを生成する
+   * @param spec - API Route 仕様
+   * @param context - 生成コンテキスト（エンティティ名、型定義等）
+   * @returns Promise<string> - 生成された route.ts ファイルコード
+   */
+  generateAPIRoute(
+    spec: APIRouteSpec,
+    context: {
+      entityName: string;
+      sharedTypes: TypeDefinition[];
+    }
+  ): Promise<string>;
+
+  /**
+   * TypeScript エラーを修正する
+   * @param request - エラー情報と現在のコード
+   * @returns Promise<string> - 修正されたコード
+   */
+  fixTypeScriptErrors(request: CodeFixRequest): Promise<string>;
+}
+
+/**
+ * コード修正リクエスト
+ */
+export interface CodeFixRequest {
+  filePath: string;
+  currentCode: string;
+  errors: Array<{
+    line: number;
+    column: number;
+    code: string;
+    message: string;
+  }>;
 }

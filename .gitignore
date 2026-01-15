@@ -32,3 +32,4 @@ npm-debug.log*
 generated/
 generated.*/
 features.*/
+bolt.diy/

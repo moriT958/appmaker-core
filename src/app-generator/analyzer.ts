@@ -4,7 +4,7 @@ import {
   PageSpec,
   IAppAIProvider,
 } from "../core/interfaces/app-ai-provider.interface.js";
-import { AppStructure } from "./types.js";
+import { AppStructure, APIRouteSpec } from "./types.js";
 import { logInfo } from "../utils.js";
 
 /**
@@ -26,26 +26,42 @@ export class GherkinAnalyzer {
 
     let components: ComponentSpec[] = [];
     let pages: PageSpec[] = [];
+    let apiRoutes: APIRouteSpec[] = [];
 
     // AIプロバイダーがあれば、エンティティ名、コンポーネント、ページ構造を抽出
     if (this.aiProvider) {
       this.entityName = await this.aiProvider.extractEntityName(this.features);
       components = await this.aiProvider.analyzeComponents(this.features);
       pages = await this.aiProvider.analyzePages(this.features);
+      apiRoutes = await this.aiProvider.analyzeAPIRoutes(this.features);
+
+      // デバッグ: ページ構造を確認
+      logInfo(`  Pages to generate:`);
+      for (const page of pages) {
+        logInfo(`    - ${page.name} at ${page.route}`);
+      }
+
+      // デバッグ: API Routes を確認
+      logInfo(`  API Routes to generate:`);
+      for (const route of apiRoutes) {
+        logInfo(`    - ${route.method} ${route.path}`);
+      }
     } else {
       // AIプロバイダーがない場合はパターンマッチングにフォールバック
       components = this.extractComponents();
       pages = this.extractPages();
+      // No AI = no API routes
     }
 
     const appName = this.extractAppName();
 
-    logInfo(`Found ${components.length} components and ${pages.length} pages`);
+    logInfo(`Found ${components.length} components, ${pages.length} pages, ${apiRoutes.length} API routes`);
 
     return {
       appName,
       components,
       pages,
+      apiRoutes,
       sharedTypes: [], // 型定義はAIが生成するため空
     };
   }

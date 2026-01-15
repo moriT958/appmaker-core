@@ -8,8 +8,11 @@ import {
   IAppAIProvider,
   ComponentSpec,
   PageSpec,
+  CodeFixRequest,
 } from "../interfaces/app-ai-provider.interface.js";
+import { APIRouteSpec, TypeDefinition } from "../../app-generator/types.js";
 import { GeneratorError, logInfo, logError } from "../../utils.js";
+import { PromptBuilder } from "../../app-generator/prompts/index.js";
 
 export interface BedrockProviderConfig {
   region?: string;
@@ -204,36 +207,16 @@ Output only the implementation code, no explanations.`;
     spec: ComponentSpec,
     context: any
   ): Promise<string> {
-    const systemPrompt = `You are an expert Next.js and React developer. Generate a TypeScript React component based on the given Gherkin steps.
-
-Requirements:
-- Use 'use client' directive for client components
-- TypeScript with proper type definitions
-- Clean, semantic HTML
-- Tailwind CSS for styling
-- Follow React best practices
-- Use modern React patterns (hooks, functional components)
-- Include proper prop types
-- Output ONLY the complete component code
-- Do not include any explanations`;
-
-    const stepsText = spec.gherkinSteps.join("\n");
-    const propsHint = spec.suggestedProps
-      ? `\nSuggested props: ${spec.suggestedProps.join(", ")}`
-      : "";
-
-    const userPrompt = `Generate a React component based on these Gherkin steps:
-
-Component name: ${spec.name}
-Purpose: ${spec.purpose}
-${propsHint}
-
-Gherkin steps:
-${stepsText}
-
-Output the complete TypeScript component code.`;
-
     logInfo(`    Calling Bedrock API for ${spec.name}...`);
+
+    // PromptBuilderを使用してプロンプトを構築
+    const prompt = PromptBuilder.buildComponentPrompt(spec, context);
+
+    // システムプロンプトとユーザープロンプトに分割
+    // （PromptBuilderは統合プロンプトを返すので、システム側に配置）
+    const systemPrompt = prompt;
+    const userPrompt = `Generate the ${spec.name} component.`;
+
     const code = await this.invokeModel(systemPrompt, userPrompt);
     return this.extractCode(code);
   }
@@ -242,51 +225,15 @@ Output the complete TypeScript component code.`;
    * Next.jsページを生成
    */
   async generatePage(spec: PageSpec, context: any): Promise<string> {
-    // 動的ルートかどうかを判定
-    const isDynamicRoute = /\[[\w]+\]/.test(spec.route);
-    const dynamicParams = isDynamicRoute
-      ? spec.route.match(/\[([\w]+)\]/g)?.map(p => p.slice(1, -1)) || []
-      : [];
-
-    const systemPrompt = `You are an expert Next.js developer. Generate a Next.js App Router page component based on the given scenarios.
-
-Requirements:
-- Use Next.js 15+ App Router conventions
-- TypeScript with proper types
-- Use 'use client' if client-side features are needed
-- Tailwind CSS for styling
-- Follow Next.js best practices
-- Output ONLY the complete page component code
-- Do not include any explanations${isDynamicRoute ? `
-- This is a DYNAMIC ROUTE page
-- IMPORTANT: In Next.js 15, params is a Promise that must be awaited
-- Make the page component an async function
-- Define proper types for params: { params: Promise<{ ${dynamicParams.map(p => `${p}: string`).join(', ')} }> }
-- Await params before accessing: const { ${dynamicParams[0] || 'id'} } = await params
-- Example:
-  export default async function Page({ params }: { params: Promise<{ ${dynamicParams[0] || 'id'}: string }> }) {
-    const { ${dynamicParams[0] || 'id'} } = await params;
-    // use ${dynamicParams[0] || 'id'} here
-  }` : ''}`;
-
-    const scenariosText = spec.scenarios
-      .map(
-        (s) =>
-          `Scenario: ${s.name}\n${s.steps.map((step) => `  ${step}`).join("\n")}`
-      )
-      .join("\n\n");
-
-    const userPrompt = `Generate a Next.js page component for:
-
-Page name: ${spec.name}
-Route: ${spec.route}${isDynamicRoute ? ` (Dynamic route - await params to extract ${dynamicParams.join(', ')})` : ''}
-
-Scenarios:
-${scenariosText}
-
-Output the complete TypeScript page component code.`;
-
     logInfo(`    Calling Bedrock API for page...`);
+
+    // PromptBuilderを使用してプロンプトを構築
+    const prompt = PromptBuilder.buildPagePrompt(spec, context);
+
+    // システムプロンプトとユーザープロンプトに分割
+    const systemPrompt = prompt;
+    const userPrompt = `Generate the ${spec.name} page for route: ${spec.route}`;
+
     const code = await this.invokeModel(systemPrompt, userPrompt);
     return this.extractCode(code);
   }
@@ -299,33 +246,12 @@ Output the complete TypeScript page component code.`;
   ): Promise<string> {
     logInfo("    Calling Bedrock API for type definitions...");
 
-    const systemPrompt = `You are an expert TypeScript developer. Generate TypeScript type definitions based on Gherkin feature files.
+    // PromptBuilderを使用してプロンプトを構築
+    const prompt = PromptBuilder.buildTypeDefinitionsPrompt(features);
 
-Requirements:
-- Analyze the features to identify data entities
-- Create clean, reusable TypeScript interfaces
-- Use descriptive names
-- Include JSDoc comments for clarity
-- Output ONLY the TypeScript type definitions
-- Do not include any explanations`;
-
-    const featuresText = features
-      .map((f) => {
-        const scenarios = f.scenarios
-          .map((s) => {
-            const steps = s.steps.map((st) => `    ${st.keyword} ${st.text}`).join("\n");
-            return `  Scenario: ${s.name}\n${steps}`;
-          })
-          .join("\n\n");
-        return `Feature: ${f.name}\n${scenarios}`;
-      })
-      .join("\n\n");
-
-    const userPrompt = `Analyze these Gherkin features and generate appropriate TypeScript type definitions:
-
-${featuresText}
-
-Generate TypeScript interfaces for the data entities mentioned in these features.`;
+    // システムプロンプトとユーザープロンプトに分割
+    const systemPrompt = prompt;
+    const userPrompt = "Generate TypeScript type definitions for the data entities.";
 
     const code = await this.invokeModel(systemPrompt, userPrompt);
     return this.extractCode(code);
@@ -480,7 +406,14 @@ Examples:
 
 ${featuresText}
 
-Output a JSON array of page specifications. Identify which scenarios require detail/show pages (use dynamic routes like /resource/[id]) vs. list/index pages (use static routes like / or /resource). Consider scenarios that mention "詳細ページ", "detail", "show", "open specific item" as indicators for dynamic routes.`;
+IMPORTANT RULES:
+1. The main/home page MUST have route: "/"
+2. The primary application functionality should be at "/" (not /resource)
+3. Detail/show pages should use dynamic routes like /resource/[id]
+4. For a blog app: "/" shows blog list, "/blog/[id]" shows detail
+5. For a todo app: "/" shows todo list, no separate /todo route needed
+
+Output a JSON array of page specifications. Identify which scenarios require detail/show pages (use dynamic routes like /resource/[id]) vs. list/index pages (use static routes like /). Consider scenarios that mention "詳細ページ", "detail", "show", "open specific item" as indicators for dynamic routes.`;
 
     const result = await this.invokeModel(systemPrompt, userPrompt, 2000);
 
@@ -498,5 +431,128 @@ Output a JSON array of page specifications. Identify which scenarios require det
       // フォールバック: 空配列を返す
       return [];
     }
+  }
+
+  /**
+   * フィーチャーを分析して必要な API Routes を抽出
+   */
+  async analyzeAPIRoutes(features: ParsedFeature[]): Promise<APIRouteSpec[]> {
+    logInfo("    Analyzing features to extract API routes...");
+
+    const systemPrompt = `You are an expert in Next.js 15 App Router API Routes. Analyze Gherkin features and extract required API endpoints.
+
+Requirements:
+- Identify all API endpoints needed based on scenarios
+- Map user actions to HTTP methods (GET/POST/PUT/DELETE)
+- Use Next.js dynamic route syntax for paths (e.g., /api/blog/[id])
+- Return ONLY a valid JSON array of APIRouteSpec objects
+- No explanations or markdown formatting
+
+APIRouteSpec structure:
+{
+  "method": "GET" | "POST" | "PUT" | "DELETE",
+  "path": "/api/resource/[id]",
+  "params": ["id"],
+  "purpose": "Brief description",
+  "requestType": "TypeName" (optional),
+  "responseType": "TypeName",
+  "gherkinSteps": ["Step 1", "Step 2"]
+}`;
+
+    const featuresText = features
+      .map(
+        (f) =>
+          `Feature: ${f.name}\n${f.scenarios
+            .map(
+              (s) =>
+                `  Scenario: ${s.name}\n${s.steps.map((step) => `    ${step.keyword} ${step.text}`).join("\n")}`
+            )
+            .join("\n")}`
+      )
+      .join("\n\n");
+
+    const userPrompt = `Analyze these Gherkin features and identify all necessary API endpoints:
+
+${featuresText}
+
+Output a JSON array of APIRouteSpec objects.`;
+
+    const result = await this.invokeModel(systemPrompt, userPrompt, 2000);
+
+    try {
+      const jsonMatch = result.match(/```(?:json)?\s*(\[[\s\S]*?\])\s*```/);
+      const jsonText = jsonMatch ? jsonMatch[1] : result.trim();
+
+      const routes = JSON.parse(jsonText) as APIRouteSpec[];
+      logInfo(`    Found ${routes.length} API routes: ${routes.map(r => `${r.method} ${r.path}`).join(", ")}`);
+      return routes;
+    } catch (error) {
+      logError(`    Failed to parse API route specifications: ${error instanceof Error ? error.message : "Unknown error"}`);
+      logError(`    Raw response: ${result}`);
+      return [];
+    }
+  }
+
+  /**
+   * API Route handler コードを生成
+   */
+  async generateAPIRoute(
+    spec: APIRouteSpec,
+    context: { entityName: string; sharedTypes: TypeDefinition[] }
+  ): Promise<string> {
+    logInfo(`    Generating ${spec.method} ${spec.path}...`);
+
+    // PromptBuilderを使用してプロンプトを構築
+    const prompt = PromptBuilder.buildAPIRoutePrompt(spec, context);
+
+    // システムプロンプトとユーザープロンプトに分割
+    const systemPrompt = prompt;
+    const userPrompt = `Generate the ${spec.method} API route handler for ${spec.path}`;
+
+    const code = await this.invokeModel(systemPrompt, userPrompt, 2500);
+    return this.extractCode(code);
+  }
+
+  /**
+   * TypeScript エラーを修正
+   */
+  async fixTypeScriptErrors(request: CodeFixRequest): Promise<string> {
+    logInfo(`    Fixing TypeScript errors in ${request.filePath}...`);
+
+    const systemPrompt = `You are an expert TypeScript and Next.js developer. Fix TypeScript compilation errors in the provided code.
+
+Requirements:
+- Fix ONLY the reported errors
+- Maintain the original functionality
+- Use Next.js 15+ best practices
+- For async + 'use client' conflicts:
+  - If hooks are used: Remove async keyword, use React.use() for params Promise
+  - If no hooks: Remove 'use client', keep async (Server Component)
+- For 'use client' components with async operations:
+  - Use React.use() to unwrap Promises
+  - Import use from 'react'
+- Output ONLY the fixed code
+- Do not include explanations or markdown`;
+
+    const errorsText = request.errors
+      .map((e) => `Line ${e.line}, Col ${e.column}: [${e.code}] ${e.message}`)
+      .join("\n");
+
+    const userPrompt = `Fix the TypeScript errors in this file:
+
+File: ${request.filePath}
+
+Errors:
+${errorsText}
+
+Current Code:
+\`\`\`typescript
+${request.currentCode}
+\`\`\`
+
+Output the complete fixed code.`;
+
+    const code = await this.invokeModel(systemPrompt, userPrompt, 3000);
+    return this.extractCode(code);
   }
 }

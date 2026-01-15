@@ -91,24 +91,52 @@ export class AppGenerator {
         logInfo(`  ✓ Page generated at ${pagePath}`);
       }
 
-      // 6. すべてのファイルを書き込み
+      // 6. API Routes を生成
+      logInfo("\n📡 Generating API Routes...");
+      const apiRouteFiles: GeneratedFile[] = [];
+      for (const routeSpec of appStructure.apiRoutes) {
+        logInfo(`  Generating ${routeSpec.method} ${routeSpec.path}`);
+        const routeCode = await this.aiProvider.generateAPIRoute(routeSpec, {
+          entityName: appStructure.appName,
+          sharedTypes: appStructure.sharedTypes,
+        });
+        const routePath = this.routeToAPIFilePath(routeSpec.path);
+        apiRouteFiles.push({
+          path: routePath,
+          content: routeCode,
+        });
+        logInfo(`  ✓ API route generated at ${routePath}`);
+      }
+
+      // 7. すべてのファイルを書き込み（検証・修正含む）
       logInfo("\n💾 Writing files to disk...");
-      const writer = new AppFileWriter(this.outputDir);
+      const writer = new AppFileWriter(this.outputDir, this.aiProvider);
       const allFiles = [
         { path: "lib/types.ts", content: typeDefinitions },
         ...componentFiles,
         ...pageFiles,
+        ...apiRouteFiles,
       ];
 
-      await writer.writeFiles(allFiles);
+      const writeResult = await writer.writeFiles(allFiles);
 
       logInfo(`\n✓ Successfully generated ${allFiles.length} files`);
+
+      if (writeResult.errors.length > 0) {
+        logInfo(
+          `\n⚠ Warning: ${writeResult.errors.length} TypeScript errors remain`
+        );
+        logInfo("  Manual fixes may be required. See errors above.\n");
+      }
 
       return {
         outputDir: this.outputDir,
         files: allFiles,
         components: componentFiles.length,
         pages: pageFiles.length,
+        apiRoutes: apiRouteFiles.length,
+        validationErrors: writeResult.errors,
+        fixedFiles: writeResult.fixed,
       };
     } catch (error) {
       if (error instanceof Error) {
@@ -134,6 +162,17 @@ export class AppGenerator {
     // 先頭の "/" を削除して、パスを構築
     const cleanRoute = route.startsWith("/") ? route.slice(1) : route;
     return `app/${cleanRoute}/page.tsx`;
+  }
+
+  /**
+   * API Route パスをファイルパスに変換
+   * 例: "/api/blog" → "app/api/blog/route.ts"
+   *     "/api/blog/[id]" → "app/api/blog/[id]/route.ts"
+   */
+  private routeToAPIFilePath(path: string): string {
+    // 先頭の "/" を削除
+    const cleanPath = path.startsWith("/") ? path.slice(1) : path;
+    return `app/${cleanPath}/route.ts`;
   }
 
   /**
