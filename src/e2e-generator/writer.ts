@@ -102,4 +102,43 @@ export default defineConfig({
     await fs.writeFile(configPath, config, "utf-8");
     logInfo(`Playwright config written: ${configPath}`);
   }
+
+  /**
+   * アプリケーションの package.json に Playwright 依存関係と script を追加
+   * @param appDir アプリケーションディレクトリ（package.json があるディレクトリ）
+   */
+  async updatePackageJson(appDir: string): Promise<void> {
+    const pkgPath = path.join(appDir, "package.json");
+
+    try {
+      await fs.access(pkgPath);
+    } catch {
+      logInfo(`No package.json found at ${appDir}, skipping update...`);
+      return;
+    }
+
+    try {
+      const pkgContent = await fs.readFile(pkgPath, "utf-8");
+      const pkg = JSON.parse(pkgContent);
+
+      // devDependencies に @playwright/test を追加
+      pkg.devDependencies = pkg.devDependencies || {};
+      if (!pkg.devDependencies["@playwright/test"]) {
+        pkg.devDependencies["@playwright/test"] = "^1.57.0";
+        logInfo("  Added @playwright/test to devDependencies");
+      }
+
+      // scripts に test:e2e を追加
+      pkg.scripts = pkg.scripts || {};
+      if (!pkg.scripts["test:e2e"]) {
+        pkg.scripts["test:e2e"] = "playwright test --config ./e2e/playwright.config.ts";
+        logInfo("  Added test:e2e script");
+      }
+
+      await fs.writeFile(pkgPath, JSON.stringify(pkg, null, 2) + "\n", "utf-8");
+      logInfo(`Updated package.json at ${pkgPath}`);
+    } catch (error) {
+      logError(`Failed to update package.json: ${error instanceof Error ? error.message : "Unknown error"}`);
+    }
+  }
 }

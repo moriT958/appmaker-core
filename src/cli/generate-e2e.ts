@@ -1,5 +1,5 @@
 import { readFile, readdir } from "fs/promises";
-import { resolve, extname } from "path";
+import { resolve, extname, dirname } from "path";
 import ora from "ora";
 import chalk from "chalk";
 import { parseFeatureFiles } from "../core/parser.js";
@@ -102,6 +102,11 @@ export async function generateE2ECommand(
     // Playwright設定ファイルを書き込み
     await writer.writePlaywrightConfig(baseUrl);
 
+    // アプリケーションの package.json を更新（Playwright 依存関係追加）
+    const appDir = dirname(resolve(outputDir));
+    logInfo(`\n📦 Updating package.json in ${appDir}...`);
+    await writer.updatePackageJson(appDir);
+
     // 8. 成功メッセージ
     logInfo(chalk.green.bold("\n✓ E2E test generation complete!"));
     logInfo(
@@ -123,8 +128,10 @@ export async function generateE2ECommand(
       )
     );
     console.log(chalk.bold("Next steps:"));
-    console.log(`  1. Start your application: npm run dev`);
-    console.log(`  2. Run E2E tests: npx playwright test --config ${outputDir}/playwright.config.ts`);
+    console.log(`  1. Install dependencies: cd ${appDir} && npm install`);
+    console.log(`  2. Install Playwright browsers: npx playwright install`);
+    console.log(`  3. Start your application: npm run dev`);
+    console.log(`  4. Run E2E tests: npm run test:e2e`);
     console.log("");
     console.log(chalk.dim("To generate app code that matches these tests:"));
     console.log(chalk.dim(`  gherkin-to-playwright generate-app ${input} --use-e2e-selectors --selector-manifest ${outputDir}/.e2e-selectors.json`));

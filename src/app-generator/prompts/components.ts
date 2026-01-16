@@ -70,6 +70,11 @@ ${e2eSelectorHint}
 - キーボードナビゲーション対応
 - フォーカス可視化
 
+### 5. エクスポート規則（重要）
+- 必ず**デフォルトエクスポート**を使用すること
+- 正しい例: \`export default function ${spec.name}() { ... }\`
+- 間違い: \`export const ${spec.name} = () => { ... }\` や \`export function ${spec.name}() { ... }\`
+
 ## 出力
 \`\`\`typescript
 // ここにコンポーネントのコードのみ
