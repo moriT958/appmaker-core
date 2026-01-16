@@ -107,6 +107,11 @@ ${dynamicRouteInstructions}
 - モバイルファースト
 - sm:, md:, lg: で段階的に最適化
 
+### 6. インポート規則（重要）
+- コンポーネントは**デフォルトインポート**を使用すること
+- 正しい例: \`import TaskForm from './components/TaskForm'\`
+- 間違い: \`import { TaskForm } from './components/TaskForm'\`
+
 ## 出力
 \`\`\`typescript
 // ここにページコンポーネントのコードのみ
