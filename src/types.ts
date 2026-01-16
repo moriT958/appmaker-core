@@ -23,13 +23,24 @@ export interface FeatureFile {
   content: string;
 }
 
-export type AIProviderType = "openai" | "mock";
+export type AIProviderType = "openai" | "mock" | "bedrock";
+
+export interface BedrockConfig {
+  region?: string; // デフォルト: us-east-1
+  model?: string; // デフォルト: anthropic.claude-3-5-sonnet-20241022-v2:0
+  profile?: string; // AWSプロファイル名
+  accessKeyId?: string; // 明示的なクレデンシャル（オプション）
+  secretAccessKey?: string;
+  maxTokens?: number; // デフォルト: 4096
+  temperature?: number; // デフォルト: 0.3
+}
 
 export interface GeneratorConfig {
   apiKey?: string; // Optional since mock doesn't need it
   outputDir?: string;
   baseUrl?: string;
   providerType?: AIProviderType; // Default to 'openai' for backwards compatibility
+  bedrockConfig?: BedrockConfig; // Bedrock設定
 }
 
 export interface GenerationContext {

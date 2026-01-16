@@ -28,3 +28,8 @@ features/
 # Logs
 *.log
 npm-debug.log*
+
+generated/
+generated.*/
+features.*/
+bolt.diy/

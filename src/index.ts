@@ -1,14 +1,29 @@
+// Parser exports
 export {
   parseFeatureFile,
   parseFeatureContent,
   parseFeatureFiles,
 } from "./core/parser.js";
+
+// AI Provider exports
 export { OpenAIProvider } from "./core/providers/openai-provider.js";
 export { MockAIProvider } from "./core/providers/mock-provider.js";
+export { BedrockProvider } from "./core/providers/bedrock-provider.js";
 export { AIProviderFactory } from "./core/providers/ai-provider-factory.js";
 export type { IAIProvider } from "./core/interfaces/ai-provider.interface.js";
+export type { IAppAIProvider } from "./core/interfaces/app-ai-provider.interface.js";
+
+// Test Generator exports
 export { CodeGenerator } from "./core/generator.js";
 export { TestFileWriter as FileWriter } from "./core/writer.js";
+
+// App Generator exports
+export { AppGenerator } from "./app-generator/generator.js";
+export { GherkinAnalyzer } from "./app-generator/analyzer.js";
+export { AppFileWriter } from "./app-generator/writer.js";
+export * from "./app-generator/types.js";
+
+// Types and utils
 export * from "./types.js";
 export * from "./utils.js";
 
